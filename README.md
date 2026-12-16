@@ -43,6 +43,11 @@ la aplicación cruza ambos archivos por fecha y por código, para el informe USA
 - Las menudencias y la grasa salada no están en el FUDA: se listan como no verificables, no como error.
 - Si no se sube el FUDA, la aplicación funciona igual que antes. Módulo: `cruce_fuda.py`.
 
+## Formato del informe USA
+El modelo `modelo.xlsx` ya no incluye las columnas PRODUCER y Peso bruto: el informe sale con BARCODE, fecha de producción,
+descripción, código, fecha de faena, cajas y peso neto. La entraña fina (FD219018 y FD219016) se informa con SPICED en la
+descripción, para que la fórmula de especiado del modelo la sume (lista `CODIGOS_SPICED` en `report_builder.py`).
+
 ## Tablas editables (en GitHub)
 - `barcodes.csv`: `codigo,barcode,descripcion` (informe USA).
 - `indices_israel.csv`: `codigo,indice,barcode,descripcion,inferido` (informe Israel; `SI` en la última columna si es inferido).

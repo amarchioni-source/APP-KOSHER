@@ -48,7 +48,7 @@ _ENCABEZADOS = [   # (clave, condición sobre el texto normalizado del encabezad
     ("bruto", lambda t: "pesobruto" in t.replace(" ", "")),
     ("neto", lambda t: "peso" in t and "bruto" not in t),
 ]
-_OBLIGATORIAS = ["fecha_prod", "desc", "codigo", "faena", "cajas", "bruto", "neto"]
+_OBLIGATORIAS = ["fecha_prod", "desc", "codigo", "faena", "cajas", "neto"]   # PRODUCER y peso bruto son opcionales en el modelo
 
 
 def _ruta_hoja(zf, titulo):
@@ -176,6 +176,18 @@ def _serial(d):
     return (pd.Timestamp(d).to_pydatetime() - dt.datetime(1899, 12, 30)).days
 
 
+# Productos que se informan como SPICED aunque la bajada no lo diga en la descripción: la fórmula de
+# especiado del modelo suma las descripciones que contienen "SPICED".
+CODIGOS_SPICED = {"FD219018", "FD219016"}          # entraña fina
+
+
+def _con_spiced(cod, desc):
+    if cod in CODIGOS_SPICED and "SPICED" not in desc.upper():
+        m = re.match(r"^(.*?)(\s*\(A\))?\s*$", desc)
+        return f"{m.group(1)} SPICED{m.group(2) or ''}"
+    return desc
+
+
 def agrupar(df_dia, barcodes):
     g = df_dia.groupby("Codigo").agg(
         desc=("MercDescripcion", lambda s: s.dropna().astype(str).iloc[0]),
@@ -184,6 +196,7 @@ def agrupar(df_dia, barcodes):
         bruto=("PesoBruto", "sum"),
         neto=("Peso", "sum"),
     ).reset_index()
+    g["desc"] = [_con_spiced(c, d) for c, d in zip(g["Codigo"], g["desc"])]
     g["barcode"] = g["Codigo"].map(barcodes)
     g["_orden"] = g["barcode"].fillna("~")            # sin barcode, al final
     g = g.sort_values(["_orden", "Codigo"]).reset_index(drop=True)
@@ -362,7 +375,8 @@ def _workbook_bytes(g, dia, modelo_path, L):
             setcell(i, L_["codigo"], x["Codigo"], "s")
             setcell(i, L_["faena"], serial(x["faena"]), "n")
             setcell(i, L_["cajas"], int(x["cajas"]), "n")
-            setcell(i, L_["bruto"], float(x["bruto"]), "n")
+            if "bruto" in L_:
+                setcell(i, L_["bruto"], float(x["bruto"]), "n")
             setcell(i, L_["neto"], float(x["neto"]), "n")
         else:
             for col in L_.values():
@@ -374,7 +388,7 @@ def _workbook_bytes(g, dia, modelo_path, L):
         return int(df_[{"cajas": "cajas", "bruto": "bruto", "neto": "neto"}[key]].sum()) if key == "cajas" \
             else round(float(df_[{"bruto": "bruto", "neto": "neto"}[key]].sum()), 3)
     roles = {}
-    for key in ("cajas", "bruto", "neto"):
+    for key in [k_ for k_ in ("cajas", "bruto", "neto") if k_ in L_]:
         tot, spv = val(key, g), val(key, sp)
         roles[(T, key)] = tot
         if L["SP"]: roles[(L["SP"], key)] = spv
