@@ -10,6 +10,7 @@ from flask import Flask, Response, abort, render_template, request, send_file
 from werkzeug.exceptions import HTTPException
 
 import report_israel as RI
+import cruce_fuda as CF
 from report_builder import (DESTINO_DEFECTO, cargar_barcodes, generar_reportes,
                             parsear_barcodes_extra)
 
@@ -74,6 +75,12 @@ def _error(e):
         return e
     app.logger.exception("Error no controlado")
     return Response(f"Error en la aplicación: {type(e).__name__}: {e}", 500, {"Content-Type": "text/plain; charset=utf-8"})
+
+
+@app.template_filter("n2")
+def _n2(v):
+    """Número con formato argentino (1.234,56)."""
+    return f"{float(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 @app.get("/healthz")
@@ -166,6 +173,17 @@ def generar():
         hashes[h] = f.filename
         dfs.append((f.filename, df))
 
+    fuda_df, fuda_nombre = None, None
+    fz = [f for f in request.files.getlist("fuda") if f and f.filename]
+    if fz:
+        try:
+            fuda_df = CF.leer_fuda(fz[0].stream)
+            fuda_nombre = fz[0].filename
+            if len(fz) > 1:
+                avisos.append(f"FUDA: se subieron {len(fz)} archivos; se usó solo {fuda_nombre}.")
+        except Exception as e:
+            avisos.append(f"FUDA · {fz[0].filename}: {e}")
+
     files, cards = [], []
     pend_usa, pend_israel, control_lineas, excl_desc, control_idx = [], [], [], [], None
 
@@ -219,6 +237,17 @@ def generar():
         except Exception as e:
             avisos.append(f"Israel: {e}")
 
+    cruces = []
+    if fuda_df is not None and dfs:
+        for alc in ([a for a in ("usa", "israel") if tipo in (a, "ambos")]):
+            try:
+                c = CF.cruzar([d for _, d in dfs], fuda_df, alc, destino)
+            except Exception as e:
+                c = {"titulo": "Informe USA" if alc == "usa" else "Informe Israel", "error": str(e)}
+            c["fuda"] = fuda_nombre
+            c["filas_mostradas"] = (c.get("filas") or [])[:CF.MAX_FILAS]
+            cruces.append(c)
+
     token = None
     if files:
         _limpiar()
@@ -229,6 +258,7 @@ def generar():
         "control_lineas": control_lineas, "excl_desc": excl_desc,
         "pend_usa": "\n".join(f"{c}," for c, d in pend_usa),
         "pend_israel": "\n".join(f"{c},,,{d}," for c, d in pend_israel),
+        "cruces": cruces, "fuda_nombre": fuda_nombre, "max_filas": CF.MAX_FILAS,
         "n_pend_usa": len(pend_usa), "n_pend_israel": len(pend_israel),
     })
     return render_template("index.html", **ctx)

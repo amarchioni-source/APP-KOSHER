@@ -79,6 +79,16 @@
   .drop svg{color:var(--blue)} .drop strong{display:block;margin:8px 0 2px;font-size:1.02rem}
   .drop span{color:var(--mut);font-size:.9rem}
   .drop input{display:none}
+  .drop.chico{padding:18px}
+  .cruce{margin-top:18px;border-left:5px solid var(--green)} .cruce.bad{border-left-color:var(--red)}
+  .cruce h2{margin:0;font-size:1.1rem}
+  .cruce table.dif{width:100%;border-collapse:collapse;font-size:.84rem;margin-top:12px}
+  .cruce table.dif th{text-align:left;color:var(--mut);font-size:.74rem;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--bd);padding:6px 8px;white-space:nowrap}
+  .cruce table.dif td{border-bottom:1px solid var(--bd);padding:6px 8px;vertical-align:top}
+  .cruce td.n,.cruce th.n{text-align:right;white-space:nowrap}
+  .cruce td:first-child{min-width:260px}
+  .cruce .mot{color:var(--red);font-weight:600}
+  .cruce .scroll{overflow-x:auto}
   .files{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
   .files li{display:flex;align-items:center;gap:10px;background:var(--soft);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;font-size:.92rem}
   .files li small{margin-left:auto;color:var(--mut)}
@@ -181,6 +191,14 @@
     </label>
     <ul class="files" id="lista"></ul>
 
+    <div class="step"><b>3</b>Suba el FUDA para verificar la bajada <small>· opcional</small></div>
+    <label class="drop chico" id="drop2" for="fuda">
+      <strong>Arrastre el FUDA aquí o haga clic para elegirlo</strong>
+      <span>Archivo .xlsx del día · se cruza con la bajada y se informa si coincide</span>
+      <input id="fuda" type="file" name="fuda" accept=".xlsx">
+    </label>
+    <ul class="files" id="lista2"></ul>
+
     <details>
       <summary>Opciones avanzadas</summary>
       <div class="opt">
@@ -251,6 +269,42 @@
       {% endif %}
     {% endfor %}
 
+    {% for c in cruces %}
+    <section class="card cruce {{ 'bad' if c.error or not c.ok else '' }}">
+      <div class="rh" style="margin-bottom:10px"><h2>Cruce con FUDA · {{ c.titulo }}</h2>
+        {% if c.error %}<span class="tag bad">No se pudo cruzar</span>
+        {% elif c.ok %}<span class="tag ok"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#16a34a"/><path d="M7 12.5l3.2 3.2L17 8.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>La bajada coincide con el FUDA</span>
+        {% else %}<span class="tag bad"><svg viewBox="0 0 24 24"><path d="M12 2L1 21h22z" fill="#d92d20"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.5" r="1.2" fill="#fff"/></svg>{{ c.n_dif }} diferencia{{ '' if c.n_dif == 1 else 's' }}{% if c.sin_bajada %} · faltan días en la bajada{% endif %}</span>{% endif %}
+      </div>
+      {% if c.error %}
+        <div class="miss"><strong>{{ c.error }}</strong></div>
+      {% else %}
+        <div class="kpis">
+          <div class="kpi"><small>Cartones bajada</small><b>{{ '{:,}'.format(c.cb).replace(',', '.') }}</b></div>
+          <div class="kpi"><small>Cartones FUDA</small><b>{{ '{:,}'.format(c.cf).replace(',', '.') }}</b></div>
+          <div class="kpi"><small>Kg bajada</small><b>{{ c.kb|n2 }}</b></div>
+          <div class="kpi"><small>Kg FUDA</small><b>{{ c.kf|n2 }}</b></div>
+          <div class="kpi"><small>Códigos cruzados</small><b>{{ c.n_cods }}</b></div>
+        </div>
+        {% if c.filas_mostradas %}
+        <div class="miss"><strong>Diferencias entre la bajada y el FUDA ({{ c.n_dif }})</strong>
+          <div class="scroll"><table class="dif">
+            <tr><th>Código</th><th class="n">Cart. bajada</th><th class="n">Cart. FUDA</th>{% if c.usa_units %}<th class="n">Unid. bajada</th><th class="n">Unid. FUDA</th>{% endif %}<th class="n">Kg bajada</th><th class="n">Kg FUDA</th><th class="n">Dif. kg</th></tr>
+            {% for f in c.filas_mostradas %}<tr class="main"><td><code>{{ f.cod }}</code> {{ f.desc }}<br><span class="mot">{{ f.motivo }}</span>{% if f.estados %} <small>· Estados FUDA: {{ f.estados }}</small>{% endif %}<small> · {{ f.dia }}</small></td>
+              <td class="n">{{ f.cb }}</td><td class="n">{{ f.cf }}</td>
+              {% if c.usa_units %}<td class="n">{{ '' if f.ub is none else '%d'|format(f.ub) }}</td><td class="n">{{ '' if f.uf is none else '%d'|format(f.uf) }}</td>{% endif %}
+              <td class="n">{{ f.kb|n2 }}</td><td class="n">{{ f.kf|n2 }}</td><td class="n">{{ f.dkg|n2 }}</td></tr>{% endfor %}
+          </table></div>
+          {% if c.n_dif > max_filas %}<p class="ayuda">Se muestran las primeras {{ max_filas }} diferencias de {{ c.n_dif }}.</p>{% endif %}
+        </div>
+        {% endif %}
+        {% if c.sin_bajada %}<div class="miss"><strong>Días del FUDA sin cartones en la bajada: {{ c.sin_bajada|join(', ') }}</strong></div>{% endif %}
+        {% if c.no_verif %}<div class="nota">No verificables con el FUDA (el FUDA no trae menudencias ni grasa salada): {% for n in c.no_verif %}<code>{{ n.cod }}</code> {{ n.desc }} ({{ n.cartones }}){{ ', ' if not loop.last else '.' }}{% endfor %}</div>{% endif %}
+        {% for n in c.notas %}<div class="nota">{{ n }}</div>{% endfor %}
+      {% endif %}
+    </section>
+    {% endfor %}
+
     {% if control_idx is not none %}
     <section class="card ctl">
       <div class="rh" style="margin-bottom:10px"><h2 style="margin:0">Control del informe de Israel</h2>
@@ -290,22 +344,27 @@
 
 <script>
 (function(){
-  var inp=document.getElementById('archivos'), drop=document.getElementById('drop'), lista=document.getElementById('lista');
   function kb(n){return n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';}
-  function pintar(){
-    lista.innerHTML='';
-    Array.prototype.forEach.call(inp.files,function(f){
-      var li=document.createElement('li');
-      li.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
-      var n=document.createElement('span'); n.textContent=f.name; li.appendChild(n);
-      var s=document.createElement('small'); s.textContent=kb(f.size); li.appendChild(s);
-      lista.appendChild(li);
-    });
+  function zona(idInp,idDrop,idLista){
+    var inp=document.getElementById(idInp), drop=document.getElementById(idDrop), lista=document.getElementById(idLista);
+    if(!inp||!drop||!lista) return;
+    function pintar(){
+      lista.innerHTML='';
+      Array.prototype.forEach.call(inp.files,function(f){
+        var li=document.createElement('li');
+        li.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+        var n=document.createElement('span'); n.textContent=f.name; li.appendChild(n);
+        var s=document.createElement('small'); s.textContent=kb(f.size); li.appendChild(s);
+        lista.appendChild(li);
+      });
+    }
+    inp.addEventListener('change',pintar);
+    ['dragenter','dragover'].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add('over');});});
+    ['dragleave','drop'].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.remove('over');});});
+    drop.addEventListener('drop',function(ev){ if(ev.dataTransfer&&ev.dataTransfer.files.length){inp.files=ev.dataTransfer.files;pintar();} });
   }
-  inp.addEventListener('change',pintar);
-  ['dragenter','dragover'].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add('over');});});
-  ['dragleave','drop'].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.remove('over');});});
-  drop.addEventListener('drop',function(ev){ if(ev.dataTransfer&&ev.dataTransfer.files.length){inp.files=ev.dataTransfer.files;pintar();} });
+  zona('archivos','drop','lista');
+  zona('fuda','drop2','lista2');
 
   function modo(t){document.documentElement.setAttribute('data-theme',t);
     Array.prototype.forEach.call(document.querySelectorAll('.mb'),function(x){x.setAttribute('aria-pressed',x.getAttribute('data-t')===t?'true':'false');});
