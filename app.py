@@ -96,7 +96,7 @@ def _card_usa(r, idx):
                                    for s in r["sin_barcode"]]})
     return {"tipo": "usa", "fecha": r["fecha"], "idx": idx, "alarmas": alarmas, "notas": [], "pct": r["pct_spiced"],
             "etiqueta": f"Falta barcode ({len(r['sin_barcode'])})",
-            "kpis": [("Productos", str(r["productos"])), ("Cajas", _n(r["cajas"])), ("Kg bruto", _n(r["bruto"], 3)),
+            "kpis": [("Productos", str(r["productos"])), ("Cajas", _n(r["cajas"])),
                      ("Kg neto", _n(r["neto"], 3)), ("% Spiced", _n(r["pct_spiced"], 2) + " %")]}
 
 
