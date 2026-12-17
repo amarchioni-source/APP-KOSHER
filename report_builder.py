@@ -28,7 +28,7 @@ q = lambda t: "{%s}%s" % (NS, t)
 DESTINO_DEFECTO = "KOSHER USA"
 FACTOR_ESCALA = 100000
 
-REQUERIDAS = ["Codigo", "Destino", "MercDescripcion", "Unidad", "Peso", "PesoBruto", "Fecha", "FechaFaena"]
+REQUERIDAS = ["Codigo", "MercDescripcion", "Unidad", "Peso", "Fecha", "FechaFaena"]   # Destino y PesoBruto son opcionales
 
 
 # ------------------------------------------------------------------ detección del layout del modelo
@@ -160,6 +160,12 @@ def normalizar(df):
     if "peso neto" in df.columns and "Peso" not in df.columns:
         ren["peso neto"] = "Peso"
     df = df.rename(columns=ren)
+    # Bajada agrupada de Twins: trae FechaProduccion (la fecha de producción real) y no trae Destino ni PesoBruto
+    if "FechaProduccion" in df.columns:
+        fp = pd.to_datetime(df["FechaProduccion"], errors="coerce")
+        df["Fecha"] = fp.fillna(pd.to_datetime(df["Fecha"], errors="coerce")) if "Fecha" in df.columns else fp
+    if "PesoBruto" not in df.columns:
+        df["PesoBruto"] = 0.0                       # el informe USA ya no lleva peso bruto
     faltan = [c for c in REQUERIDAS if c not in df.columns]
     if faltan:
         raise ValueError("Al archivo le faltan las columnas: " + ", ".join(faltan))
@@ -448,6 +454,16 @@ def generar_reportes(df, barcodes, modelo_path, destino=DESTINO_DEFECTO):
     """Devuelve (reportes, avisos). Un reporte por cada fecha con producción del destino."""
     df = normalizar(df)
     avisos = []
+    if "Destino" not in df.columns:
+        # Sin columna Destino: se reconoce por la descripción (p. ej. "... KOSHER USA") y se dejan fuera los pechos de cuarteo
+        mask = df["MercDescripcion"].astype(str).str.upper().str.contains(destino.strip().upper(), regex=False)
+        if "GrupoMercaderia" in df.columns:
+            mask &= df["GrupoMercaderia"].astype(str).str.upper() != "CUARTEO"
+        df = df.copy()
+        df["Destino"] = ""
+        df.loc[mask, "Destino"] = destino.strip().upper()
+        avisos.append(f"La bajada no trae la columna Destino: se tomaron los productos cuya descripción contiene «{destino}» "
+                      "(sin los pechos de cuarteo).")
     kdf = df[df["Destino"].astype(str).str.strip().str.upper() == destino.strip().upper()].copy()
     if kdf.empty:
         destinos = ", ".join(sorted(df["Destino"].dropna().astype(str).unique())[:15])

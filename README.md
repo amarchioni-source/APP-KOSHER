@@ -33,15 +33,6 @@ sirve para un informe, la pantalla lo avisa y sigue con el resto.
   pendientes (códigos sin índice, cartones sin vencimiento, inferidos, descripciones excluidas, cartones en estado S, días hábiles sin producción).
 - Modelo: `modelo/modelo_israel.xlsx`.
 
-## Verificación con el FUDA (opcional)
-En el paso 3 de la pantalla se puede subir el FUDA (`pd_produccion_y_stock_fuda`, .xlsx) junto con la bajada de Twins. Al generar,
-la aplicación cruza ambos archivos por fecha y por código, para el informe USA (destino indicado) y para el de Israel
-(descripciones NETO, OZUL, T BONE VEAL, GRASA SALADA), y muestra si la bajada coincide con el FUDA.
-- Compara cartones y unidades exactos, y kg con una tolerancia de 0,005 kg por cartón (el FUDA informa 2 decimales).
-- No compara estados. Usa la fecha de sistema (FechaSys) de la bajada o la fecha de producción, la que menos diferencias deje; la pantalla informa cuál usó.
-- Códigos solo en la bajada, solo en el FUDA, y días del FUDA sin cartones en la bajada se informan como diferencias.
-- Las menudencias y la grasa salada no están en el FUDA: se listan como no verificables, no como error.
-- Si no se sube el FUDA, la aplicación funciona igual que antes. Módulo: `cruce_fuda.py`.
 
 ## Formato del informe USA
 El modelo `modelo.xlsx` ya no incluye las columnas PRODUCER y Peso bruto: el informe sale con BARCODE, fecha de producción,
