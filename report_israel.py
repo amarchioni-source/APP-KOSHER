@@ -99,7 +99,7 @@ def normalizar_stock(df):
     """Devuelve (DataFrame normalizado, avisos). Una fila por cartón."""
     cols = {_k(c): c for c in df.columns}
     m = {key: next((cols[a] for a in alias if a in cols), None) for key, alias in ALIAS.items()}
-    faltan = [n for key, n in _NOMBRES.items() if not m[key]]
+    faltan = [n for key, n in _NOMBRES.items() if not m[key] and key != "codbars"]
     if faltan:
         raise ValueError("No parece una bajada por cartón (formato Israel). Faltan las columnas: " + ", ".join(faltan))
     num = lambda c: pd.to_numeric(df[c], errors="coerce").fillna(0)
@@ -107,7 +107,7 @@ def normalizar_stock(df):
         "Codigo": df[m["codigo"]].astype(str).str.strip().str.upper(),
         "desc": df[m["desc"]].astype(str).str.strip(),
         "estado": df[m["estado"]].map(_estado),
-        "codbars": df[m["codbars"]].map(_codbar),
+        "codbars": df[m["codbars"]].map(_codbar) if m["codbars"] else "",
         "faena": _fecha(df[m["faena"]]),
         "prod": _fecha(df[m["prod"]]),
         "venc": _fecha(df[m["venc"]]) if m["venc"] else pd.Series(pd.NaT, index=df.index),
@@ -118,6 +118,9 @@ def normalizar_stock(df):
     })
     out = out[~out["Codigo"].isin(["", "NAN", "NONE"])].copy()
     avisos = []
+    if not m["codbars"]:
+        avisos.append("La bajada no trae CodBarS (código de caja) y viene agrupada: cada fila del reporte reúne todos los "
+                      "cartones del mismo código, faena y vencimiento, y CODBAR CAJA queda vacío.")
     if len(out):
         if out["neto"].median() > 1000:
             out["neto"] /= FACTOR
@@ -224,7 +227,7 @@ def _xlsx_dia(g, dia, modelo_path, lay):
         celda(row, rn, "E", est_d, "t", x.Codigo)
         celda(row, rn, "F", est_d, "t", x.barcode)
         celda(row, rn, "G", est_d, "n", None if pd.isna(x.faena) else _serial(x.faena))
-        celda(row, rn, "H", est_d, "n", 1)
+        celda(row, rn, "H", est_d, "n", num(x.cartons))
         celda(row, rn, "I", est_d, "t", x.codbars)
         celda(row, rn, "J", est_d, "n", num(x.units))
         celda(row, rn, "K", est_d, "n", num(round(x.bruto, 3)))
@@ -232,7 +235,7 @@ def _xlsx_dia(g, dia, modelo_path, lay):
         celda(row, rn, "M", est_d, "n", None if pd.isna(x.venc) else _serial(x.venc))
     last, T = start + n - 1, start + n
     row = nuevo_row(T, attr_t)
-    suma = {"H": n, "J": round(float(g["units"].sum()), 3), "K": round(float(g["bruto"].sum()), 3),
+    suma = {"H": float(g["cartons"].sum()), "J": round(float(g["units"].sum()), 3), "K": round(float(g["bruto"].sum()), 3),
             "L": round(float(g["neto"].sum()), 3)}
     for col in COLS:
         if col == "A":
@@ -312,8 +315,8 @@ def generar_israel(df, indices, modelo_path):
         d = d[d["prod"].notna()]
     if d.empty:
         raise ValueError("No quedaron cartones para el informe de Israel (revise descripciones y estados del archivo).")
-    if (d["cartons"] != 1).any():
-        avisos.append(f"{int((d['cartons'] != 1).sum())} filas no traen exactamente 1 cartón; el reporte muestra 1 cartón por fila.")
+    if (d["cartons"] != 1).any() and (d["codbars"] != "").any():
+        avisos.append(f"{int((d['cartons'] != 1).sum())} filas no traen exactamente 1 cartón; se muestra la cantidad de cartones de cada fila.")
 
     lay = detectar_layout(modelo_path)
     reportes, filas_ctrl = [], []
@@ -327,15 +330,15 @@ def generar_israel(df, indices, modelo_path):
         g["_fa"] = g["faena"].fillna(pd.Timestamp.max.normalize())
         g = g.sort_values(["_grupo", "Codigo", "_fa", "_cb"], kind="stable").reset_index(drop=True)
         data = _xlsx_dia(g, dia, modelo_path, lay)
-        faltan = [{"Codigo": c, "desc": x["desc"].iloc[0], "cartones": len(x)}
+        faltan = [{"Codigo": c, "desc": x["desc"].iloc[0], "cartones": int(x["cartons"].sum())}
                   for c, x in g[(g["indice"] == "") | (g["barcode"] == "")].groupby("Codigo")]
-        infer = [{"Codigo": c, "desc": x["desc"].iloc[0], "cartones": len(x)}
+        infer = [{"Codigo": c, "desc": x["desc"].iloc[0], "cartones": int(x["cartons"].sum())}
                  for c, x in g.groupby("Codigo") if indices.get(c, {}).get("inferido")]
-        sin_cod = int(((g["codbars"] == "") & (g["estado"] != "104")).sum())
-        sin_104 = int(((g["codbars"] == "") & (g["estado"] == "104")).sum())
+        sin_cod = int(g.loc[(g["codbars"] == "") & (g["estado"] != "104"), "cartons"].sum())
+        sin_104 = int(g.loc[(g["codbars"] == "") & (g["estado"] == "104"), "cartons"].sum())
         rep = {"dia": dia, "fecha": dia.strftime("%d/%m/%Y"),
                "archivo": f"Production report - DEVESA {dia:%d-%m-%Y}.xlsx", "bytes": data,
-               "productos": g["Codigo"].nunique(), "cartones": len(g), "unidades": float(g["units"].sum()),
+               "productos": g["Codigo"].nunique(), "cartones": int(g["cartons"].sum()), "unidades": float(g["units"].sum()),
                "bruto": round(float(g["bruto"].sum()), 3), "neto": round(float(g["neto"].sum()), 3),
                "faltan_indice": faltan, "inferidos": infer, "sin_venc": int(g["venc"].isna().sum()),
                "sin_codbar": sin_cod, "sin_codbar_104": sin_104}
