@@ -55,18 +55,6 @@ def _plural(n, uno, varios):
     return uno if n == 1 else varios
 
 
-@app.before_request
-def _auth():
-    """Si se define APP_PASSWORD, se pide contraseña (cualquier usuario)."""
-    pwd = os.environ.get("APP_PASSWORD")
-    if not pwd or request.path == "/healthz":
-        return None
-    a = request.authorization
-    if a and a.password and hmac.compare_digest(a.password, pwd):
-        return None
-    return Response("Acceso restringido", 401, {"WWW-Authenticate": 'Basic realm="Reportes de produccion"'})
-
-
 @app.errorhandler(Exception)
 def _error(e):
     """Muestra el error real en pantalla (la app ya está protegida por contraseña)."""
